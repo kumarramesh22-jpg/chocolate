@@ -4,14 +4,16 @@ import {
   Home, Film, Users, ShoppingBag, Bell, Play, MessageCircle,
   Heart, MessageSquare, Share2, PlusCircle, LogOut,
   Search, CheckCheck, Video, Image as ImageIcon,
-  UserPlus, Check, Tag, Send, Upload, Loader2
+  UserPlus, Check, Tag, Send, Upload, Loader2, Crown, Trash2, ShieldCheck
 } from 'lucide-react';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'YOUR_SUPABASE_URL';
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || 'YOUR_SUPABASE_ANON_KEY';
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-type TabType = 'home' | 'reels' | 'friends' | 'marketplace' | 'notifications' | 'youtube' | 'chat';
+const ADMIN_EMAIL = 'globalhub.founder@gmail.com';
+
+type TabType = 'home' | 'reels' | 'friends' | 'marketplace' | 'notifications' | 'youtube' | 'chat' | 'admin';
 
 interface Profile {
   id: string;
@@ -49,7 +51,6 @@ interface Message {
   profiles?: Profile;
 }
 
-// Facebook-style Bold Glossy Capital "C" Logo
 function BrandCLogo({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
   const dims =
     size === 'lg' ? 'w-20 h-20 text-5xl rounded-full' :
@@ -66,6 +67,21 @@ function BrandCLogo({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
       >
         C
       </span>
+    </div>
+  );
+}
+
+function UserAvatar({ name, size = 'md' }: { name?: string; size?: 'sm' | 'md' | 'lg' }) {
+  const initial = (name || 'U').charAt(0).toUpperCase();
+  const dims =
+    size === 'lg' ? 'w-16 h-16 text-xl' :
+    size === 'sm' ? 'w-9 h-9 text-sm' :
+    'w-10 h-10 text-base';
+  return (
+    <div
+      className={`${dims} rounded-full bg-gradient-to-tr from-[#1877F2] to-indigo-500 text-white font-extrabold flex items-center justify-center border-2 border-blue-400/40 flex-shrink-0 select-none`}
+    >
+      {initial}
     </div>
   );
 }
@@ -100,6 +116,8 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [commentsMap, setCommentsMap] = useState<Record<string, any[]>>({});
   const [commentInput, setCommentInput] = useState<Record<string, string>>({});
+
+  const isAdmin = session?.user?.email?.trim().toLowerCase() === ADMIN_EMAIL;
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -156,16 +174,18 @@ export default function App() {
       setProfile(data);
       fetchFollows(user.id);
     } else {
-      const uname = (user.email?.split('@')[0] || 'user') + '_' + Math.floor(Math.random() * 900 + 100);
-      const display = fullName || user.email?.split('@')[0] || 'Creator';
-      const avatar = `https://ui-avatars.com{encodeURIComponent(display)}&background=1877F2&color=fff&bold=true`;
+      const isFounder = user.email?.trim().toLowerCase() === ADMIN_EMAIL;
+      const uname = isFounder
+        ? 'founder_admin'
+        : (user.email?.split('@')[0] || 'user') + '_' + Math.floor(Math.random() * 900 + 100);
+      const display = isFounder ? 'Founder Admin' : (fullName || user.email?.split('@')[0] || 'Creator');
       const newProf = {
         id: user.id,
         email: user.email,
         full_name: display,
         username: uname,
-        avatar_url: avatar,
-        bio: 'Connected on Chocolate'
+        avatar_url: '',
+        bio: isFounder ? 'Official Chocolate Admin' : 'Connected on Chocolate'
       };
       await supabase.from('profiles').upsert(newProf);
       setProfile(newProf);
@@ -205,7 +225,6 @@ export default function App() {
       setComposerMedia(publicData.publicUrl);
       setUploadStatus(`Attached: ${file.name}`);
     } catch {
-      // Fallback if 'media' bucket is not created yet: convert smaller files to inline Data URL
       if (file.size <= 3 * 1024 * 1024) {
         const reader = new FileReader();
         reader.onload = () => {
@@ -227,6 +246,11 @@ export default function App() {
       .select('*, profiles(*)')
       .order('created_at', { ascending: false });
     if (data) setPosts(data as any);
+  }
+
+  async function deletePost(postId: string) {
+    await supabase.from('posts').delete().eq('id', postId);
+    fetchPosts();
   }
 
   async function fetchUsers() {
@@ -256,6 +280,12 @@ export default function App() {
       setRooms(data as Room[]);
       if (!selectedRoom && data.length > 0) setSelectedRoom(data[0] as Room);
     }
+  }
+
+  async function deleteRoom(roomId: string) {
+    await supabase.from('rooms').delete().eq('id', roomId);
+    if (selectedRoom?.id === roomId) setSelectedRoom(null);
+    fetchRooms();
   }
 
   async function fetchMessages(roomId: string) {
@@ -350,7 +380,6 @@ export default function App() {
     return match ? `https://youtube.com{match[1]}` : null;
   }
 
-  // BEAUTIFUL FACEBOOK-STYLE LOGIN PAGE WITH GLOSSY BLUE "C" LOGO
   if (!session) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-950 via-[#0b1736] to-slate-950 p-4">
@@ -418,7 +447,7 @@ export default function App() {
     );
   }
 
-  const navItems: { id: TabType; label: string; icon: any; gradient: string }[] = [
+  const baseNavItems: { id: TabType; label: string; icon: any; gradient: string }[] = [
     { id: 'home', label: 'Home', icon: Home, gradient: 'from-blue-500 to-indigo-600' },
     { id: 'reels', label: 'Reels', icon: Film, gradient: 'from-pink-500 to-rose-600' },
     { id: 'friends', label: 'Friends', icon: Users, gradient: 'from-emerald-500 to-teal-600' },
@@ -427,6 +456,10 @@ export default function App() {
     { id: 'youtube', label: 'YouTube', icon: Play, gradient: 'from-red-500 to-rose-600' },
     { id: 'chat', label: 'Messenger Chat', icon: MessageCircle, gradient: 'from-cyan-500 to-blue-600' }
   ];
+
+  const navItems = isAdmin
+    ? [...baseNavItems, { id: 'admin' as TabType, label: 'Admin Panel', icon: Crown, gradient: 'from-amber-400 to-yellow-600' }]
+    : baseNavItems;
 
   const filteredPosts = posts.filter((p) => {
     const matchesSearch =
@@ -443,12 +476,12 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      {/* TOP NAVBAR WITH CAPITAL "C" LOGO & COLORFUL SYMBOLS */}
+      {/* TOP NAVBAR */}
       <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-2.5">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <BrandCLogo size="sm" />
-            <div className="hidden lg:block relative w-56">
+            <div className="hidden lg:block relative w-52">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
               <input
                 type="text"
@@ -460,7 +493,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Colorful Symbol Bar */}
           <nav className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto py-1">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -470,7 +502,7 @@ export default function App() {
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
                   title={item.label}
-                  className={`flex items-center gap-2 px-3.5 py-2 rounded-2xl transition-all ${
+                  className={`flex items-center gap-2 px-3 py-2 rounded-2xl transition-all ${
                     active
                       ? `bg-gradient-to-r ${item.gradient} text-white shadow-lg scale-105`
                       : 'bg-slate-800/80 hover:bg-slate-800 text-slate-300'
@@ -483,13 +515,17 @@ export default function App() {
             })}
           </nav>
 
-          {/* Profile & Logout */}
           <div className="flex items-center gap-2.5">
-            <img
-              src={profile?.avatar_url}
-              alt=""
-              className="w-9 h-9 rounded-full border-2 border-[#1877F2] bg-slate-800"
-            />
+            {isAdmin && (
+              <button
+                onClick={() => setActiveTab('admin')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-500/20 to-yellow-500/20 border border-amber-400/50 text-amber-300 text-xs font-extrabold hover:bg-amber-500/30 transition"
+              >
+                <Crown className="w-3.5 h-3.5 text-amber-400" />
+                <span>ADMIN</span>
+              </button>
+            )}
+            <UserAvatar name={profile?.full_name || session?.user?.email} size="sm" />
             <button
               onClick={() => supabase.auth.signOut()}
               title="Sign Out"
@@ -503,7 +539,6 @@ export default function App() {
 
       {/* MAIN LAYOUT */}
       <div className="max-w-7xl w-full mx-auto flex-1 grid grid-cols-1 md:grid-cols-12 gap-6 p-4">
-        {/* LEFT COLORFUL SYMBOL SIDEBAR */}
         <aside className="hidden md:block md:col-span-3 space-y-2">
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-3 space-y-1.5">
             {navItems.map((item) => {
@@ -529,8 +564,61 @@ export default function App() {
           </div>
         </aside>
 
-        {/* CENTER WORKSPACE */}
         <main className="md:col-span-9 space-y-5">
+          {/* ADMIN PANEL VIEW */}
+          {activeTab === 'admin' && isAdmin && (
+            <div className="space-y-5">
+              <div className="bg-gradient-to-r from-amber-500/15 via-slate-900 to-slate-900 border border-amber-500/30 rounded-3xl p-5 flex items-center justify-between">
+                <div className="flex items-center gap-3.5">
+                  <div className="p-3 rounded-2xl bg-gradient-to-tr from-amber-400 to-yellow-600 text-slate-950 shadow-lg">
+                    <ShieldCheck className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-extrabold text-white">Super Admin Control Center</h2>
+                    <p className="text-xs text-amber-300">{ADMIN_EMAIL}</p>
+                  </div>
+                </div>
+                <div className="flex gap-4 text-center">
+                  <div className="bg-slate-900/90 px-4 py-2 rounded-2xl border border-slate-800">
+                    <p className="text-lg font-extrabold text-white">{allUsers.length}</p>
+                    <p className="text-[11px] text-slate-400">Users</p>
+                  </div>
+                  <div className="bg-slate-900/90 px-4 py-2 rounded-2xl border border-slate-800">
+                    <p className="text-lg font-extrabold text-white">{posts.length}</p>
+                    <p className="text-[11px] text-slate-400">Posts</p>
+                  </div>
+                  <div className="bg-slate-900/90 px-4 py-2 rounded-2xl border border-slate-800">
+                    <p className="text-lg font-extrabold text-white">{rooms.length}</p>
+                    <p className="text-[11px] text-slate-400">Chats</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Manage All Posts */}
+              <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3">
+                <h3 className="font-bold text-base text-white">Manage All Posts ({posts.length})</h3>
+                {posts.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex items-center justify-between gap-3 bg-slate-800/60 p-3.5 rounded-2xl border border-slate-800"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-amber-300">{p.profiles?.full_name || 'User'}</p>
+                      <p className="text-sm text-slate-200 truncate">{p.title ? `${p.title}: ` : ''}{p.content}</p>
+                    </div>
+                    <button
+                      onClick={() => deletePost(p.id)}
+                      className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white flex items-center gap-1.5"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Delete
+                    </button>
+                  </div>
+                ))}
+                {posts.length === 0 && <p className="text-xs text-slate-400">No posts published yet.</p>}
+              </div>
+            </div>
+          )}
+
           {/* MESSENGER CHAT */}
           {activeTab === 'chat' && (
             <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden grid grid-cols-1 md:grid-cols-3 h-[76vh]">
@@ -544,17 +632,27 @@ export default function App() {
                   </div>
                   <div className="space-y-1.5">
                     {rooms.map((room) => (
-                      <button
-                        key={room.id}
-                        onClick={() => setSelectedRoom(room)}
-                        className={`w-full text-left px-3.5 py-3 rounded-2xl text-sm transition ${
-                          selectedRoom?.id === room.id
-                            ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white font-semibold shadow'
-                            : 'bg-slate-800/60 hover:bg-slate-800 text-slate-300'
-                        }`}
-                      >
-                        {room.name}
-                      </button>
+                      <div key={room.id} className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => setSelectedRoom(room)}
+                          className={`flex-1 text-left px-3.5 py-3 rounded-2xl text-sm transition ${
+                            selectedRoom?.id === room.id
+                              ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white font-semibold shadow'
+                              : 'bg-slate-800/60 hover:bg-slate-800 text-slate-300'
+                          }`}
+                        >
+                          {room.name}
+                        </button>
+                        {isAdmin && (
+                          <button
+                            onClick={() => deleteRoom(room.id)}
+                            title="Delete Room"
+                            className="p-2 rounded-xl bg-slate-800 hover:bg-rose-600/20 text-rose-400"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -648,11 +746,7 @@ export default function App() {
                         key={u.id}
                         className="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4 flex flex-col items-center text-center gap-3"
                       >
-                        <img
-                          src={u.avatar_url}
-                          alt=""
-                          className="w-16 h-16 rounded-full border-2 border-emerald-400 bg-slate-900"
-                        />
+                        <UserAvatar name={u.full_name} size="lg" />
                         <div>
                           <p className="font-bold text-sm text-white">{u.full_name}</p>
                           <p className="text-xs text-slate-400">@{u.username}</p>
@@ -689,7 +783,7 @@ export default function App() {
                     key={p.id}
                     className="flex items-center gap-3 bg-slate-800/60 border border-slate-800 p-3.5 rounded-2xl"
                   >
-                    <img src={p.profiles?.avatar_url} alt="" className="w-10 h-10 rounded-full" />
+                    <UserAvatar name={p.profiles?.full_name} />
                     <div className="flex-1 text-sm">
                       <span className="font-bold text-white">{p.profiles?.full_name || 'Member'}</span>{' '}
                       <span className="text-slate-300">posted:</span>{' '}
@@ -701,10 +795,9 @@ export default function App() {
             </div>
           )}
 
-          {/* HOME, REELS, MARKETPLACE & YOUTUBE STREAM WITH PHOTO & VIDEO FILE UPLOADS */}
+          {/* HOME, REELS, MARKETPLACE & YOUTUBE */}
           {(activeTab === 'home' || activeTab === 'reels' || activeTab === 'marketplace' || activeTab === 'youtube') && (
             <>
-              {/* PHOTO STORIES STRIP */}
               {(activeTab === 'home' || activeTab === 'reels') && (
                 <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4">
                   <div className="flex gap-3.5 overflow-x-auto pb-1">
@@ -737,7 +830,7 @@ export default function App() {
                 </div>
               )}
 
-              {/* COMPOSER WITH DIRECT PHOTO & VIDEO FILE UPLOAD */}
+              {/* COMPOSER */}
               <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3 shadow-lg">
                 {activeTab === 'marketplace' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -776,23 +869,19 @@ export default function App() {
                   className="w-full px-4 py-3 rounded-2xl bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:border-[#1877F2]"
                 />
 
-                {/* Upload Buttons + URL Input */}
                 <div className="flex flex-wrap items-center gap-2">
-                  {/* Photo File Picker */}
                   <label className="cursor-pointer flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:opacity-95 text-xs font-bold text-white shadow">
                     <ImageIcon className="w-4 h-4" />
                     <span>Photo File</span>
                     <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
                   </label>
 
-                  {/* Video File Picker */}
                   <label className="cursor-pointer flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 hover:opacity-95 text-xs font-bold text-white shadow">
                     <Video className="w-4 h-4" />
                     <span>Video File</span>
                     <input type="file" accept="video/*" onChange={handleFileUpload} className="hidden" />
                   </label>
 
-                  {/* Optional Link Input */}
                   <input
                     type="text"
                     value={composerMedia}
@@ -818,7 +907,7 @@ export default function App() {
                 )}
               </div>
 
-              {/* FEED / REELS / MARKETPLACE / YOUTUBE CARDS */}
+              {/* FEED CARDS */}
               <div
                 className={
                   activeTab === 'reels' || activeTab === 'marketplace'
@@ -836,11 +925,7 @@ export default function App() {
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2.5">
-                          <img
-                            src={post.profiles?.avatar_url}
-                            alt=""
-                            className="w-10 h-10 rounded-full border border-[#1877F2] bg-slate-800"
-                          />
+                          <UserAvatar name={post.profiles?.full_name} />
                           <div>
                             <p className="text-sm font-bold text-white">{post.profiles?.full_name || 'User'}</p>
                             <p className="text-[11px] text-slate-400">
@@ -848,11 +933,22 @@ export default function App() {
                             </p>
                           </div>
                         </div>
-                        {activeTab === 'marketplace' && (
-                          <span className="p-2 rounded-xl bg-amber-500/20 text-amber-400">
-                            <Tag className="w-4 h-4" />
-                          </span>
-                        )}
+                        <div className="flex items-center gap-2">
+                          {activeTab === 'marketplace' && (
+                            <span className="p-2 rounded-xl bg-amber-500/20 text-amber-400">
+                              <Tag className="w-4 h-4" />
+                            </span>
+                          )}
+                          {(isAdmin || post.user_id === profile?.id) && (
+                            <button
+                              onClick={() => deletePost(post.id)}
+                              title="Delete Post"
+                              className="p-2 rounded-xl bg-slate-800 hover:bg-rose-600/20 text-slate-400 hover:text-rose-400 transition"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       {post.title && <h3 className="text-base font-extrabold text-amber-300">{post.title}</h3>}
