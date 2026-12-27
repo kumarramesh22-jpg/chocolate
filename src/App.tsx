@@ -7,6 +7,8 @@ import {
   UserPlus, Check, Tag, Send, Upload, Loader2, Crown, Trash2, ShieldCheck,
   Mic, MicOff, Volume2, Square, Brain, Trophy, Flame, RotateCcw
 } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
+import StoryVault from './StoryVault';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'YOUR_SUPABASE_URL';
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || 'YOUR_SUPABASE_ANON_KEY';
@@ -14,7 +16,8 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const ADMIN_EMAIL = 'globalhub.founder@gmail.com';
 
-type TabType = 'home' | 'reels' | 'friends' | 'marketplace' | 'notifications' | 'youtube' | 'chat' | 'brain' | 'admin';
+type TabType = 'home' | 'reels' | 'friends' | 'marketplace' | 'notifications' | 'youtube' | 'chat' | 'brain' | 'vault' | 'admin';
+
 
 interface Profile {
   id: string;
@@ -607,6 +610,8 @@ export default function App() {
     { id: 'youtube', label: 'YouTube', icon: Play, gradient: 'from-red-500 to-rose-600' },
     { id: 'chat', label: 'Messenger Chat', icon: MessageCircle, gradient: 'from-cyan-500 to-blue-600' },
     { id: 'brain', label: 'Brain Arena', icon: Brain, gradient: 'from-fuchsia-500 to-purple-600' }
+    { id: 'vault', label: 'Story Vault', icon: BookOpen, gradient: 'from-amber-500 to-orange-600' },
+
   ];
 
   const navItems = isAdmin
@@ -1082,6 +1087,17 @@ export default function App() {
               </div>
             </div>
           )}
+{activeTab === 'vault' && (
+  <StoryVault
+    supabase={supabase}
+    profile={profile}
+    posts={posts}
+    isAdmin={isAdmin}
+    onRefresh={fetchPosts}
+    onDelete={deletePost}
+    onLike={handleLike}
+  />
+)}
 
           {/* HOME, REELS, MARKETPLACE & YOUTUBE */}
           {(activeTab === 'home' || activeTab === 'reels' || activeTab === 'marketplace' || activeTab === 'youtube') && (
