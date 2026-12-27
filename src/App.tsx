@@ -5,7 +5,7 @@ import {
   Heart, MessageSquare, Share2, PlusCircle, LogOut,
   Search, CheckCheck, Video, Image as ImageIcon,
   UserPlus, Check, Tag, Send, Upload, Loader2, Crown, Trash2, ShieldCheck,
-  Mic, MicOff, Volume2, Square
+  Mic, MicOff, Volume2, Square, Brain, Trophy, Flame, RotateCcw
 } from 'lucide-react';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'YOUR_SUPABASE_URL';
@@ -14,7 +14,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const ADMIN_EMAIL = 'globalhub.founder@gmail.com';
 
-type TabType = 'home' | 'reels' | 'friends' | 'marketplace' | 'notifications' | 'youtube' | 'chat' | 'admin';
+type TabType = 'home' | 'reels' | 'friends' | 'marketplace' | 'notifications' | 'youtube' | 'chat' | 'brain' | 'admin';
 
 interface Profile {
   id: string;
@@ -51,6 +51,47 @@ interface Message {
   created_at: string;
   profiles?: Profile;
 }
+
+interface QuizScore {
+  user_id: string;
+  score: number;
+  streak: number;
+  last_played: string;
+  profiles?: Profile;
+}
+
+const DAILY_QUESTIONS = [
+  {
+    q: 'Which historic temple in Hanamkonda is famous for its star-shaped Kakatiya architecture?',
+    options: ['Thousand Pillar Temple', 'Brihadeeswarar Temple', 'Konark Sun Temple', 'Meenakshi Temple'],
+    answer: 0,
+    tag: 'Culture & Heritage'
+  },
+  {
+    q: 'Riddle: I have cities, but no houses. I have mountains, but no trees. I have water, but no fish. What am I?',
+    options: ['A Dream', 'A Map', 'A Mirror', 'A Painting'],
+    answer: 1,
+    tag: 'All-Age Riddle'
+  },
+  {
+    q: 'Which vitamin does the human body naturally produce when exposed to morning sunlight?',
+    options: ['Vitamin A', 'Vitamin C', 'Vitamin D', 'Vitamin B12'],
+    answer: 2,
+    tag: 'Health & Science'
+  },
+  {
+    q: 'If 5 machines take 5 minutes to make 5 widgets, how long would 100 machines take to make 100 widgets?',
+    options: ['100 minutes', '20 minutes', '5 minutes', '1 minute'],
+    answer: 2,
+    tag: 'Logic Puzzle'
+  },
+  {
+    q: 'Which planet in our solar system has the shortest day (rotating once in under 10 hours)?',
+    options: ['Mercury', 'Mars', 'Jupiter', 'Saturn'],
+    answer: 2,
+    tag: 'Space & GK'
+  }
+];
 
 function BrandCLogo({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
   const dims =
@@ -122,6 +163,13 @@ export default function App() {
   const [isListening, setIsListening] = useState(false);
   const [speakingPostId, setSpeakingPostId] = useState<string | null>(null);
 
+  // Feature 2: Daily Brain Arena States
+  const [qIndex, setQIndex] = useState(0);
+  const [selectedOption, setSelectedOption] = useState<number | null>(null);
+  const [sessionScore, setSessionScore] = useState(0);
+  const [quizFinished, setQuizFinished] = useState(false);
+  const [leaderboard, setLeaderboard] = useState<QuizScore[]>([]);
+
   const isAdmin = session?.user?.email?.trim().toLowerCase() === ADMIN_EMAIL;
 
   useEffect(() => {
@@ -144,6 +192,7 @@ export default function App() {
     fetchPosts();
     fetchRooms();
     fetchUsers();
+    fetchLeaderboard();
 
     const postChannel = supabase
       .channel('public:posts')
@@ -173,7 +222,7 @@ export default function App() {
     };
   }, [selectedRoom]);
 
-  // Voice Dictation (Speak to Type)
+  // Feature 1: Voice Dictation
   function startVoiceDictation() {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
@@ -199,22 +248,74 @@ export default function App() {
     recognition.start();
   }
 
-  // Read Post Aloud (Listen Button)
-  function toggleSpeakPost(post: Post) {
+  // Feature 1: Read Aloud
+  function toggleSpeakText(id: string, textToRead: string) {
     if (!('speechSynthesis' in window)) return;
-    if (speakingPostId === post.id) {
+    if (speakingPostId === id) {
       window.speechSynthesis.cancel();
       setSpeakingPostId(null);
       return;
     }
     window.speechSynthesis.cancel();
-    const author = post.profiles?.full_name || 'Member';
-    const textToRead = `${author} says: ${post.title ? post.title + '. ' : ''}${post.content}`;
     const utterance = new SpeechSynthesisUtterance(textToRead);
     utterance.rate = 0.95;
     utterance.onend = () => setSpeakingPostId(null);
-    setSpeakingPostId(post.id);
+    setSpeakingPostId(id);
     window.speechSynthesis.speak(utterance);
+  }
+
+  // Feature 2: Quiz & Leaderboard Functions
+  async function fetchLeaderboard() {
+    const { data } = await supabase
+      .from('quiz_scores')
+      .select('*, profiles(*)')
+      .order('score', { ascending: false })
+      .limit(15);
+    if (data) setLeaderboard(data as any);
+  }
+
+  async function handleAnswerSelect(optIdx: number) {
+    if (selectedOption !== null) return;
+    setSelectedOption(optIdx);
+    const isCorrect = optIdx === DAILY_QUESTIONS[qIndex].answer;
+    const earned = isCorrect ? 20 : 0;
+    const updatedSessionScore = sessionScore + earned;
+    setSessionScore(updatedSessionScore);
+
+    if (profile && isCorrect) {
+      const { data: existing } = await supabase
+        .from('quiz_scores')
+        .select('*')
+        .eq('user_id', profile.id)
+        .single();
+
+      const totalScore = (existing?.score || 0) + earned;
+      const newStreak = (existing?.streak || 0) + 1;
+      await supabase.from('quiz_scores').upsert({
+        user_id: profile.id,
+        score: totalScore,
+        streak: newStreak,
+        last_played: new Date().toISOString().split('T')[0],
+        updated_at: new Date().toISOString()
+      });
+      fetchLeaderboard();
+    }
+  }
+
+  function nextQuestion() {
+    if (qIndex + 1 < DAILY_QUESTIONS.length) {
+      setQIndex(qIndex + 1);
+      setSelectedOption(null);
+    } else {
+      setQuizFinished(true);
+    }
+  }
+
+  function restartQuiz() {
+    setQIndex(0);
+    setSelectedOption(null);
+    setSessionScore(0);
+    setQuizFinished(false);
   }
 
   async function loadOrCreateProfile(user: any) {
@@ -444,6 +545,7 @@ export default function App() {
               <span className="p-2.5 rounded-2xl bg-gradient-to-tr from-purple-500 to-violet-600 text-white shadow"><Bell className="w-4 h-4" /></span>
               <span className="p-2.5 rounded-2xl bg-gradient-to-tr from-red-500 to-rose-600 text-white shadow"><Play className="w-4 h-4" /></span>
               <span className="p-2.5 rounded-2xl bg-gradient-to-tr from-cyan-500 to-blue-600 text-white shadow"><MessageCircle className="w-4 h-4" /></span>
+              <span className="p-2.5 rounded-2xl bg-gradient-to-tr from-fuchsia-500 to-purple-600 text-white shadow"><Brain className="w-4 h-4" /></span>
             </div>
           </div>
 
@@ -503,7 +605,8 @@ export default function App() {
     { id: 'marketplace', label: 'Marketplace', icon: ShoppingBag, gradient: 'from-amber-500 to-orange-600' },
     { id: 'notifications', label: 'Notifications', icon: Bell, gradient: 'from-purple-500 to-violet-600' },
     { id: 'youtube', label: 'YouTube', icon: Play, gradient: 'from-red-500 to-rose-600' },
-    { id: 'chat', label: 'Messenger Chat', icon: MessageCircle, gradient: 'from-cyan-500 to-blue-600' }
+    { id: 'chat', label: 'Messenger Chat', icon: MessageCircle, gradient: 'from-cyan-500 to-blue-600' },
+    { id: 'brain', label: 'Brain Arena', icon: Brain, gradient: 'from-fuchsia-500 to-purple-600' }
   ];
 
   const navItems = isAdmin
@@ -523,6 +626,8 @@ export default function App() {
     return true;
   });
 
+  const currentQ = DAILY_QUESTIONS[qIndex];
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       {/* TOP NAVBAR */}
@@ -530,7 +635,7 @@ export default function App() {
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <BrandCLogo size="sm" />
-            <div className="hidden lg:block relative w-52">
+            <div className="hidden lg:block relative w-48">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
               <input
                 type="text"
@@ -614,6 +719,141 @@ export default function App() {
         </aside>
 
         <main className="md:col-span-9 space-y-5">
+          {/* FEATURE 2: DAILY BRAIN & KNOWLEDGE ARENA */}
+          {activeTab === 'brain' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              {/* Interactive Quiz Card */}
+              <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-5 shadow-xl">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="p-3 rounded-2xl bg-gradient-to-tr from-fuchsia-500 to-purple-600 text-white shadow">
+                      <Brain className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-extrabold text-white">Daily Brain Arena</h2>
+                      <p className="text-xs text-fuchsia-300">{currentQ.tag}</p>
+                    </div>
+                  </div>
+
+                  {/* Listen to Question Button for Kids & Elders */}
+                  <button
+                    onClick={() => toggleSpeakText('quiz_' + qIndex, `${currentQ.q}. Options are: ${currentQ.options.join(', ')}`)}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-fuchsia-500/20 hover:bg-fuchsia-500/30 text-fuchsia-300 text-xs font-bold"
+                  >
+                    <Volume2 className="w-4 h-4" />
+                    <span>{speakingPostId === 'quiz_' + qIndex ? 'Stop' : 'Listen'}</span>
+                  </button>
+                </div>
+
+                {!quizFinished ? (
+                  <>
+                    <div className="flex items-center justify-between text-xs text-slate-400">
+                      <span>Question {qIndex + 1} of {DAILY_QUESTIONS.length}</span>
+                      <span className="font-bold text-amber-400">Points Earned: {sessionScore}</span>
+                    </div>
+
+                    <div className="bg-slate-800/80 border border-slate-700/70 rounded-2xl p-4">
+                      <p className="text-base font-bold text-white leading-relaxed">{currentQ.q}</p>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {currentQ.options.map((opt, idx) => {
+                        const isPicked = selectedOption === idx;
+                        const isRight = idx === currentQ.answer;
+                        let btnStyle = 'bg-slate-800/70 hover:bg-slate-800 border-slate-700 text-slate-200';
+                        if (selectedOption !== null) {
+                          if (isRight) btnStyle = 'bg-emerald-600/30 border-emerald-400 text-emerald-200 font-bold';
+                          else if (isPicked) btnStyle = 'bg-rose-600/30 border-rose-400 text-rose-200';
+                        }
+
+                        return (
+                          <button
+                            key={idx}
+                            onClick={() => handleAnswerSelect(idx)}
+                            className={`w-full text-left px-4 py-3.5 rounded-2xl border text-sm transition flex items-center justify-between ${btnStyle}`}
+                          >
+                            <span>{opt}</span>
+                            {selectedOption !== null && isRight && <Check className="w-4 h-4 text-emerald-400" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {selectedOption !== null && (
+                      <div className="flex items-center justify-between pt-2">
+                        <p className="text-xs font-bold text-emerald-400">
+                          {selectedOption === currentQ.answer
+                            ? '🎉 Correct! +20 Points added to your rank!'
+                            : `💡 Good try! Correct answer: ${currentQ.options[currentQ.answer]}`}
+                        </p>
+                        <button
+                          onClick={nextQuestion}
+                          className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-purple-600 text-xs font-bold text-white shadow"
+                        >
+                          {qIndex + 1 < DAILY_QUESTIONS.length ? 'Next Question →' : 'Finish Challenge'}
+                        </button>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="text-center py-8 space-y-4">
+                    <div className="w-16 h-16 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center mx-auto">
+                      <Trophy className="w-8 h-8" />
+                    </div>
+                    <h3 className="text-xl font-extrabold text-white">Challenge Complete!</h3>
+                    <p className="text-sm text-slate-300">
+                      You scored <span className="font-extrabold text-amber-400">{sessionScore} points</span> today.
+                    </p>
+                    <button
+                      onClick={restartQuiz}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-xs font-bold text-white"
+                    >
+                      <RotateCcw className="w-4 h-4" /> Play Again
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Family & Friends Leaderboard */}
+              <div className="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2.5 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-600 text-white">
+                    <Trophy className="w-5 h-5" />
+                  </div>
+                  <h3 className="font-extrabold text-base text-white">Family & Friends Rank</h3>
+                </div>
+
+                <div className="space-y-2.5">
+                  {leaderboard.map((entry, idx) => (
+                    <div
+                      key={entry.user_id}
+                      className="flex items-center justify-between bg-slate-800/70 border border-slate-800 px-3.5 py-3 rounded-2xl"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className={`w-6 text-center font-black text-sm ${idx === 0 ? 'text-amber-400' : 'text-slate-400'}`}>
+                          #{idx + 1}
+                        </span>
+                        <UserAvatar name={entry.profiles?.full_name} size="sm" />
+                        <div>
+                          <p className="text-xs font-bold text-white">{entry.profiles?.full_name || 'Player'}</p>
+                          <p className="text-[10px] text-amber-400 flex items-center gap-1">
+                            <Flame className="w-3 h-3" /> {entry.streak} streak
+                          </p>
+                        </div>
+                      </div>
+                      <span className="px-3 py-1 rounded-full bg-fuchsia-500/20 text-fuchsia-300 text-xs font-extrabold">
+                        {entry.score} pts
+                      </span>
+                    </div>
+                  ))}
+                  {leaderboard.length === 0 && (
+                    <p className="text-xs text-slate-400">Answer any question on the left to claim the #1 spot!</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* ADMIN PANEL */}
           {activeTab === 'admin' && isAdmin && (
             <div className="space-y-5">
@@ -843,7 +1083,7 @@ export default function App() {
             </div>
           )}
 
-          {/* HOME, REELS, MARKETPLACE & YOUTUBE WITH VOICE-FIRST SPEAK & LISTEN */}
+          {/* HOME, REELS, MARKETPLACE & YOUTUBE */}
           {(activeTab === 'home' || activeTab === 'reels' || activeTab === 'marketplace' || activeTab === 'youtube') && (
             <>
               {(activeTab === 'home' || activeTab === 'reels') && (
@@ -878,7 +1118,7 @@ export default function App() {
                 </div>
               )}
 
-              {/* COMPOSER WITH VOICE SPEAK BUTTON */}
+              {/* COMPOSER */}
               <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3 shadow-lg">
                 {activeTab === 'marketplace' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -918,7 +1158,6 @@ export default function App() {
                 />
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {/* Voice Speak Button for Elders & Kids */}
                   <button
                     type="button"
                     onClick={startVoiceDictation}
@@ -969,7 +1208,7 @@ export default function App() {
                 )}
               </div>
 
-              {/* FEED CARDS WITH LISTEN ALOUD BUTTON */}
+              {/* FEED CARDS */}
               <div
                 className={
                   activeTab === 'reels' || activeTab === 'marketplace'
@@ -997,9 +1236,13 @@ export default function App() {
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          {/* Listen Aloud Speaker Button */}
                           <button
-                            onClick={() => toggleSpeakPost(post)}
+                            onClick={() =>
+                              toggleSpeakText(
+                                post.id,
+                                `${post.profiles?.full_name || 'Member'} says: ${post.title ? post.title + '. ' : ''}${post.content}`
+                              )
+                            }
                             title="Listen Aloud"
                             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition ${
                               isSpeaking
@@ -1029,7 +1272,7 @@ export default function App() {
                       </div>
 
                       {post.title && <h3 className="text-base font-extrabold text-amber-300">{post.title}</h3>}
-                      <p className="text-sm text-slate-200 whitespace-pre-line">{post.content}</p>
+                                           <p className="text-sm text-slate-200 whitespace-pre-line">{post.content}</p>
 
                       {ytEmbed ? (
                         <div className="aspect-video rounded-2xl overflow-hidden bg-black">
@@ -1116,3 +1359,4 @@ export default function App() {
     </div>
   );
 }
+
