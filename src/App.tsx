@@ -4,7 +4,8 @@ import {
   Home, Film, Users, ShoppingBag, Bell, Play, MessageCircle,
   Heart, MessageSquare, Share2, PlusCircle, LogOut,
   Search, CheckCheck, Video, Image as ImageIcon,
-  UserPlus, Check, Tag, Send, Upload, Loader2, Crown, Trash2, ShieldCheck
+  UserPlus, Check, Tag, Send, Upload, Loader2, Crown, Trash2, ShieldCheck,
+  Mic, MicOff, Volume2, Square
 } from 'lucide-react';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'YOUR_SUPABASE_URL';
@@ -117,6 +118,10 @@ export default function App() {
   const [commentsMap, setCommentsMap] = useState<Record<string, any[]>>({});
   const [commentInput, setCommentInput] = useState<Record<string, string>>({});
 
+  // Feature 1: Voice-First States
+  const [isListening, setIsListening] = useState(false);
+  const [speakingPostId, setSpeakingPostId] = useState<string | null>(null);
+
   const isAdmin = session?.user?.email?.trim().toLowerCase() === ADMIN_EMAIL;
 
   useEffect(() => {
@@ -167,6 +172,50 @@ export default function App() {
       supabase.removeChannel(msgChannel);
     };
   }, [selectedRoom]);
+
+  // Voice Dictation (Speak to Type)
+  function startVoiceDictation() {
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setUploadStatus('Voice typing works best in Google Chrome or Android Chrome.');
+      return;
+    }
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'en-IN';
+    recognition.interimResults = false;
+    setIsListening(true);
+    setUploadStatus('Listening... Speak now!');
+
+    recognition.onresult = (event: any) => {
+      const spoken = event.results[0][0].transcript;
+      setComposerText((prev) => (prev ? `${prev} ${spoken}` : spoken));
+      setUploadStatus('Voice captured!');
+    };
+    recognition.onerror = () => {
+      setIsListening(false);
+      setUploadStatus('Could not hear clearly. Please tap Speak again.');
+    };
+    recognition.onend = () => setIsListening(false);
+    recognition.start();
+  }
+
+  // Read Post Aloud (Listen Button)
+  function toggleSpeakPost(post: Post) {
+    if (!('speechSynthesis' in window)) return;
+    if (speakingPostId === post.id) {
+      window.speechSynthesis.cancel();
+      setSpeakingPostId(null);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const author = post.profiles?.full_name || 'Member';
+    const textToRead = `${author} says: ${post.title ? post.title + '. ' : ''}${post.content}`;
+    const utterance = new SpeechSynthesisUtterance(textToRead);
+    utterance.rate = 0.95;
+    utterance.onend = () => setSpeakingPostId(null);
+    setSpeakingPostId(post.id);
+    window.speechSynthesis.speak(utterance);
+  }
 
   async function loadOrCreateProfile(user: any) {
     const { data } = await supabase.from('profiles').select('*').eq('id', user.id).single();
@@ -565,7 +614,7 @@ export default function App() {
         </aside>
 
         <main className="md:col-span-9 space-y-5">
-          {/* ADMIN PANEL VIEW */}
+          {/* ADMIN PANEL */}
           {activeTab === 'admin' && isAdmin && (
             <div className="space-y-5">
               <div className="bg-gradient-to-r from-amber-500/15 via-slate-900 to-slate-900 border border-amber-500/30 rounded-3xl p-5 flex items-center justify-between">
@@ -594,7 +643,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Manage All Posts */}
               <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3">
                 <h3 className="font-bold text-base text-white">Manage All Posts ({posts.length})</h3>
                 {posts.map((p) => (
@@ -795,7 +843,7 @@ export default function App() {
             </div>
           )}
 
-          {/* HOME, REELS, MARKETPLACE & YOUTUBE */}
+          {/* HOME, REELS, MARKETPLACE & YOUTUBE WITH VOICE-FIRST SPEAK & LISTEN */}
           {(activeTab === 'home' || activeTab === 'reels' || activeTab === 'marketplace' || activeTab === 'youtube') && (
             <>
               {(activeTab === 'home' || activeTab === 'reels') && (
@@ -830,7 +878,7 @@ export default function App() {
                 </div>
               )}
 
-              {/* COMPOSER */}
+              {/* COMPOSER WITH VOICE SPEAK BUTTON */}
               <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3 shadow-lg">
                 {activeTab === 'marketplace' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -865,11 +913,25 @@ export default function App() {
                   rows={2}
                   value={composerText}
                   onChange={(e) => setComposerText(e.target.value)}
-                  placeholder="Share a photo, video, or update..."
+                  placeholder="Type or tap Speak to dictate a photo, video, or update..."
                   className="w-full px-4 py-3 rounded-2xl bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:border-[#1877F2]"
                 />
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {/* Voice Speak Button for Elders & Kids */}
+                  <button
+                    type="button"
+                    onClick={startVoiceDictation}
+                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white shadow transition ${
+                      isListening
+                        ? 'bg-amber-500 animate-pulse'
+                        : 'bg-gradient-to-r from-violet-600 to-purple-600 hover:opacity-95'
+                    }`}
+                  >
+                    {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                    <span>{isListening ? 'Listening...' : 'Speak'}</span>
+                  </button>
+
                   <label className="cursor-pointer flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:opacity-95 text-xs font-bold text-white shadow">
                     <ImageIcon className="w-4 h-4" />
                     <span>Photo File</span>
@@ -887,7 +949,7 @@ export default function App() {
                     value={composerMedia}
                     onChange={(e) => setComposerMedia(e.target.value)}
                     placeholder="Or paste photo / video link..."
-                    className="flex-1 min-w-[180px] px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs focus:outline-none"
+                    className="flex-1 min-w-[160px] px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs focus:outline-none"
                   />
 
                   <button
@@ -907,7 +969,7 @@ export default function App() {
                 )}
               </div>
 
-              {/* FEED CARDS */}
+              {/* FEED CARDS WITH LISTEN ALOUD BUTTON */}
               <div
                 className={
                   activeTab === 'reels' || activeTab === 'marketplace'
@@ -918,6 +980,7 @@ export default function App() {
                 {filteredPosts.map((post) => {
                   const ytEmbed = getYouTubeEmbed(post.media_url);
                   const isVid = isVideoFile(post.media_url);
+                  const isSpeaking = speakingPostId === post.id;
                   return (
                     <article
                       key={post.id}
@@ -934,6 +997,20 @@ export default function App() {
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
+                          {/* Listen Aloud Speaker Button */}
+                          <button
+                            onClick={() => toggleSpeakPost(post)}
+                            title="Listen Aloud"
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                              isSpeaking
+                                ? 'bg-amber-500 text-slate-950'
+                                : 'bg-violet-500/20 hover:bg-violet-500/30 text-violet-300'
+                            }`}
+                          >
+                            {isSpeaking ? <Square className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                            <span>{isSpeaking ? 'Stop' : 'Listen'}</span>
+                          </button>
+
                           {activeTab === 'marketplace' && (
                             <span className="p-2 rounded-xl bg-amber-500/20 text-amber-400">
                               <Tag className="w-4 h-4" />
