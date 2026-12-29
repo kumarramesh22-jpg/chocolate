@@ -7,6 +7,8 @@ import {
   UserPlus, Check, Tag, Send, Upload, Loader2, Crown, Trash2, ShieldCheck,
   Mic, MicOff, Volume2, Square, Brain, Trophy, Flame, RotateCcw
 } from 'lucide-react';
+import TabContent from './TabContent';
+
 import { BookOpen } from 'lucide-react';
 import StoryVault from './StoryVault';
 import { MapPin } from 'lucide-react';
@@ -1023,6 +1025,7 @@ export default function App() {
               </div>
             </div>
           )}
+<TabContent activeTab={activeTab} />
 
           {/* FRIENDS */}
           {activeTab === 'friends' && (
