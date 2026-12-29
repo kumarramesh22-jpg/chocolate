@@ -397,18 +397,28 @@ export default function App() {
     }
   }
 
-  async function fetchPosts() {
+   async function fetchPosts() {
     const { data } = await supabase
       .from('posts')
       .select('*, profiles(*)')
+      .order('is_pinned', { ascending: false })
       .order('created_at', { ascending: false });
     if (data) setPosts(data as any);
+  }
+
+  async function togglePinPost(postId: string, currentPinned: boolean) {
+    await supabase
+      .from('posts')
+      .update({ is_pinned: !currentPinned })
+      .eq('id', postId);
+    fetchPosts();
   }
 
   async function deletePost(postId: string) {
     await supabase.from('posts').delete().eq('id', postId);
     fetchPosts();
   }
+
 
   async function fetchUsers() {
     const { data } = await supabase.from('profiles').select('*');
@@ -1261,13 +1271,31 @@ export default function App() {
                         <div className="flex items-center gap-2.5">
                           <UserAvatar name={post.profiles?.full_name} />
                           <div>
-                            <p className="text-sm font-bold text-white">{post.profiles?.full_name || 'User'}</p>
+                                                 <p className="text-sm font-bold text-white flex items-center gap-2">
+                        {post.profiles?.full_name || 'User'}
+                        {post.is_pinned && (
+                          <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                            📌 Pinned
+                          </span>
+                        )}
+                      </p>
+
                             <p className="text-[11px] text-slate-400">
                               {new Date(post.created_at).toLocaleDateString()}
                             </p>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
+                                              {isAdmin && (
+                      <button
+                        onClick={() => togglePinPost(post.id, !!post.is_pinned)}
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition bg-amber-500/20 hover:bg-amber-500/30 text-amber-300"
+                        title={post.is_pinned ? 'Unpin Post' : 'Pin Post'}
+                      >
+                        <span>{post.is_pinned ? 'Unpin' : '📌 Pin'}</span>
+                      </button>
+                    )}
+
                           <button
                             onClick={() =>
                               toggleSpeakText(
