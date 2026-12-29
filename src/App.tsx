@@ -613,11 +613,9 @@ export default function App() {
     { id: 'notifications', label: 'Notifications', icon: Bell, gradient: 'from-purple-500 to-violet-600' },
     { id: 'youtube', label: 'YouTube', icon: Play, gradient: 'from-red-500 to-rose-600' },
     { id: 'chat', label: 'Messenger Chat', icon: MessageCircle, gradient: 'from-cyan-500 to-blue-600' },
-    { id: 'brain', label: 'Brain Arena', icon: Brain, gradient: 'from-fuchsia-500 to-purple-600' }
+    { id: 'brain', label: 'Brain Arena', icon: Brain, gradient: 'from-fuchsia-500 to-purple-600' },
     { id: 'vault', label: 'Story Vault', icon: BookOpen, gradient: 'from-amber-500 to-orange-600' },
     { id: 'local', label: 'Local Help', icon: MapPin, gradient: 'from-teal-500 to-emerald-600' },
-
-
   ];
 
   const navItems = isAdmin
